@@ -8,10 +8,10 @@ local config = {
 -- the rows are staggered like a real keyboard. Keycaps show what's printed on
 -- the key, not the shifted symbol ($ lives on 4).
 local ROWS = {
-  { indent = 0, keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" } },
+  { indent = 0, keys = { "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" } },
   { indent = 2, keys = { "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]" } },
-  { indent = 3, keys = { "a", "s", "d", "f", "g", "h", "j", "k", "l" } },
-  { indent = 5, keys = { "z", "x", "c", "v", "b", "n", "m" } },
+  { indent = 3, keys = { "a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'" } },
+  { indent = 5, keys = { "z", "x", "c", "v", "b", "n", "m", ",", ".", "/" } },
 }
 
 -- What the motions do. Each group has its own highlight group, linked to a
@@ -34,7 +34,11 @@ local GROUPS = {
     name = "line",
     hl = "CompassLine",
     link = "Type",
-    legend = { { "0 ^ $", "start · first · end" }, { "f t", "find · till char" } },
+    legend = {
+      { "0 ^ $", "start · first · end" },
+      { "f t", "find · till char" },
+      { "; ,", "repeat f t · back" },
+    },
   },
   {
     name = "screen",
@@ -60,6 +64,7 @@ local KEY_GROUP = {
   h = "step", j = "step", k = "step", l = "step",
   w = "word", b = "word", e = "word",
   ["0"] = "line", ["4"] = "line", ["6"] = "line", f = "line", t = "line", -- 0 $ ^ f t
+  [";"] = "line", [","] = "line",
   m = "screen", ["["] = "screen", ["]"] = "screen", d = "screen", u = "screen", -- M { } ^d ^u
   g = "file", ["5"] = "file", -- gg G %
 }
