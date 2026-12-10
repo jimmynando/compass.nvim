@@ -5,6 +5,14 @@ if vim.g.loaded_compass then
 end
 vim.g.loaded_compass = true
 
-vim.api.nvim_create_user_command("Compass", function()
-  require("compass").toggle()
-end, { desc = "Toggle the navigation keyboard map" })
+vim.api.nvim_create_user_command("Compass", function(opts)
+  require("compass").toggle(opts.args ~= "" and opts.args or nil)
+end, {
+  nargs = "?",
+  complete = function(arglead)
+    return vim.tbl_filter(function(name)
+      return vim.startswith(name, arglead)
+    end, require("compass").pages())
+  end,
+  desc = "Toggle the navigation keyboard map, optionally on a given page",
+})
