@@ -15,13 +15,43 @@ local ROWS = {
 }
 
 -- What the motions do. Each group has its own highlight group, linked to a
--- standard one so the card follows whatever colorscheme is active.
+-- standard one so the card follows whatever colorscheme is active. `legend`
+-- lists the motions as typed (with Shift: $ is ⇧4) and what they do.
 local GROUPS = {
-  { name = "step", hl = "CompassStep", link = "String" },
-  { name = "word", hl = "CompassWord", link = "Function" },
-  { name = "line", hl = "CompassLine", link = "Type" },
-  { name = "screen", hl = "CompassScreen", link = "Constant" },
-  { name = "file", hl = "CompassFile", link = "Keyword" },
+  {
+    name = "step",
+    hl = "CompassStep",
+    link = "String",
+    legend = { { "h j k l", "← ↓ ↑ →" } },
+  },
+  {
+    name = "word",
+    hl = "CompassWord",
+    link = "Function",
+    legend = { { "w b e", "next · back · end" } },
+  },
+  {
+    name = "line",
+    hl = "CompassLine",
+    link = "Type",
+    legend = { { "0 ^ $", "start · first · end" }, { "f t", "find · till char" } },
+  },
+  {
+    name = "screen",
+    hl = "CompassScreen",
+    link = "Constant",
+    legend = {
+      { "H M L", "top · mid · bottom" },
+      { "{ }", "paragraph up · down" },
+      { "^d ^u", "half page down · up" },
+    },
+  },
+  {
+    name = "file",
+    hl = "CompassFile",
+    link = "Keyword",
+    legend = { { "gg G", "top · end" }, { "%", "matching bracket" } },
+  },
 }
 
 -- Which keycap lights up in which group. A key with both a lowercase and a
@@ -35,11 +65,17 @@ local KEY_GROUP = {
 }
 
 local DIM = "NonText" -- keys that aren't navigation keys
+local BOLD = "@markup.strong" -- built-in bold-only group, stacked on a color
 
 local MARGIN = " " -- space between the popup border and the keyboard
+local GAP = "    " -- space between the keyboard and the legend beside it
 
 local popup_win = nil
 local ns = vim.api.nvim_create_namespace("compass")
+
+local function notify(msg, level)
+  vim.notify("compass.nvim: " .. msg, level or vim.log.levels.INFO)
+end
 
 local function hl_for(key)
   for _, group in ipairs(GROUPS) do
@@ -63,10 +99,11 @@ vim.api.nvim_create_autocmd("ColorScheme", {
   callback = set_highlights,
 })
 
--- A block is a list of lines; a line is a list of { text, hl_group } pieces
--- (hl_group may be nil). Turns a block into plain strings for the buffer, plus
--- the byte range of every colored piece for extmarks. Box characters like ╭
--- are 3 bytes, so columns come from #text, not from the display width.
+-- A block is a list of lines; a line is a list of { text, hl_group } pieces.
+-- hl_group may be nil, or a list of groups to stack (a color plus bold), each
+-- getting its own extmark. Turns a block into plain strings for the buffer,
+-- plus the byte range of every colored piece for extmarks. Box characters like
+-- ╭ are 3 bytes, so columns come from #text, not from the display width.
 local function render(block)
   local lines, marks = {}, {}
   for row, pieces in ipairs(block) do
@@ -74,8 +111,10 @@ local function render(block)
     for _, piece in ipairs(pieces) do
       local text, hl = piece[1], piece[2]
       table.insert(parts, text)
-      if hl then
-        table.insert(marks, { row = row - 1, col = col, end_col = col + #text, hl = hl })
+      if hl and text ~= "" then
+        for _, group in ipairs(type(hl) == "table" and hl or { hl }) do
+          table.insert(marks, { row = row - 1, col = col, end_col = col + #text, hl = group })
+        end
       end
       col = col + #text
     end
@@ -104,6 +143,96 @@ local function draw_keyboard()
   return block
 end
 
+-- Screen width of a line of pieces.
+local function width(pieces)
+  local w = 0
+  for _, piece in ipairs(pieces) do
+    w = w + vim.fn.strdisplaywidth(piece[1])
+  end
+  return w
+end
+
+-- One line per motion set, in three aligned columns:
+--   screen  H M L  top · mid · bottom
+--           { }    paragraph up · down
+-- The group name (only on its first line) takes the group's color, the keys
+-- the same color in bold, the descriptions Comment.
+local function draw_legend()
+  local name_w, keys_w = 0, 0
+  for _, group in ipairs(GROUPS) do
+    name_w = math.max(name_w, #group.name)
+    for _, entry in ipairs(group.legend) do
+      keys_w = math.max(keys_w, vim.fn.strdisplaywidth(entry[1]))
+    end
+  end
+
+  local block = {}
+  for _, group in ipairs(GROUPS) do
+    for i, entry in ipairs(group.legend) do
+      local name = i == 1 and group.name or ""
+      local keys, desc = entry[1], entry[2]
+      table.insert(block, {
+        { string.rep(" ", name_w - #name) },
+        { name, group.hl },
+        { "  " },
+        { keys, { group.hl, BOLD } },
+        { string.rep(" ", keys_w - vim.fn.strdisplaywidth(keys)) .. "  " },
+        { desc, "Comment" },
+      })
+    end
+  end
+  return block
+end
+
+-- The legend to the right of the keyboard, centered on it vertically.
+local function side_by_side(left, right)
+  local left_w = 0
+  for _, line in ipairs(left) do
+    left_w = math.max(left_w, width(line))
+  end
+  local offset = math.max(0, math.floor((#left - #right) / 2))
+
+  local block = {}
+  for i = 1, math.max(#left, #right + offset) do
+    local line = vim.list_extend({}, left[i] or {})
+    local r = right[i - offset]
+    if r then
+      table.insert(line, { string.rep(" ", left_w - width(line)) .. GAP })
+      vim.list_extend(line, r)
+    end
+    block[i] = line
+  end
+  return block
+end
+
+-- The legend below the keyboard, for narrow editors.
+local function stacked(top, bottom)
+  local block = vim.list_extend({}, top)
+  table.insert(block, {})
+  for _, line in ipairs(bottom) do
+    table.insert(block, vim.list_extend({ { MARGIN } }, line))
+  end
+  return block
+end
+
+-- The widest layout that fits the editor, as rendered lines and marks, or nil.
+-- The width includes the right margin; 4 cells and lines are left for the
+-- border and some room around it.
+local function layout()
+  local keyboard, legend = draw_keyboard(), draw_legend()
+  for _, block in ipairs({ side_by_side(keyboard, legend), stacked(keyboard, legend) }) do
+    local lines, marks = render(block)
+    local w = 0
+    for _, line in ipairs(lines) do
+      w = math.max(w, vim.fn.strdisplaywidth(line))
+    end
+    w = w + #MARGIN
+    if w <= vim.o.columns - 4 and #lines <= vim.o.lines - 4 then
+      return lines, marks, w
+    end
+  end
+end
+
 function M.setup(opts)
   config = vim.tbl_extend("force", config, opts or {})
 
@@ -130,10 +259,10 @@ function M.open()
     return
   end
 
-  local lines, marks = render(draw_keyboard())
-  local longest = 0
-  for _, line in ipairs(lines) do
-    longest = math.max(longest, vim.fn.strdisplaywidth(line))
+  local lines, marks, win_width = layout()
+  if not lines then
+    notify("window too small", vim.log.levels.WARN)
+    return
   end
 
   local buf = vim.api.nvim_create_buf(false, true)
@@ -145,16 +274,14 @@ function M.open()
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "compass"
 
-  -- + #MARGIN on the right too, so the keyboard sits centered in the border
-  local width = math.min(longest + #MARGIN, vim.o.columns - 4)
   local height = #lines
 
   local win = vim.api.nvim_open_win(buf, true, {
     relative = "editor",
-    width = width,
+    width = win_width,
     height = height,
     row = math.floor((vim.o.lines - height) / 2) - 1,
-    col = math.floor((vim.o.columns - width) / 2),
+    col = math.floor((vim.o.columns - win_width) / 2),
     style = "minimal",
     border = "rounded",
     title = " compass ",
