@@ -4,11 +4,58 @@ local config = {
   keymap = nil, -- e.g. "<leader>nn"; maps it in normal mode to :Compass
 }
 
+-- The keyboard, row by row. `indent` shifts a row right (in screen cells) so
+-- the rows are staggered like a real keyboard. Keycaps show what's printed on
+-- the key, not the shifted symbol ($ lives on 4).
+local ROWS = {
+  { indent = 0, keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" } },
+  { indent = 2, keys = { "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]" } },
+  { indent = 3, keys = { "a", "s", "d", "f", "g", "h", "j", "k", "l" } },
+  { indent = 5, keys = { "z", "x", "c", "v", "b", "n", "m" } },
+}
+
+local MARGIN = " " -- space between the popup border and the keyboard
+
 local popup_win = nil
 
--- Placeholder until the keyboard is drawn.
-local function build_lines()
-  return { " navigation keyboard map " }
+-- A block is a list of lines; a line is a list of { text, hl_group } pieces
+-- (hl_group may be nil). Turns a block into plain strings for the buffer, plus
+-- the byte range of every colored piece for extmarks. Box characters like ╭
+-- are 3 bytes, so columns come from #text, not from the display width.
+local function render(block)
+  local lines, marks = {}, {}
+  for row, pieces in ipairs(block) do
+    local parts, col = {}, 0
+    for _, piece in ipairs(pieces) do
+      local text, hl = piece[1], piece[2]
+      table.insert(parts, text)
+      if hl then
+        table.insert(marks, { row = row - 1, col = col, end_col = col + #text, hl = hl })
+      end
+      col = col + #text
+    end
+    lines[row] = table.concat(parts)
+  end
+  return lines, marks
+end
+
+-- Each keycap is a 3-line box, so each keyboard row becomes 3 lines:
+--   ╭───╮
+--   │ g │
+--   ╰───╯
+local function draw_keyboard()
+  local block = {}
+  for _, row in ipairs(ROWS) do
+    local pad = MARGIN .. string.rep(" ", row.indent)
+    local top, mid, bottom = { { pad } }, { { pad } }, { { pad } }
+    for _, key in ipairs(row.keys) do
+      table.insert(top, { "╭───╮" })
+      table.insert(mid, { "│ " .. key .. " │" })
+      table.insert(bottom, { "╰───╯" })
+    end
+    vim.list_extend(block, { top, mid, bottom })
+  end
+  return block
 end
 
 function M.setup(opts)
@@ -37,7 +84,7 @@ function M.open()
     return
   end
 
-  local lines = build_lines()
+  local lines = render(draw_keyboard())
   local longest = 0
   for _, line in ipairs(lines) do
     longest = math.max(longest, vim.fn.strdisplaywidth(line))
@@ -49,7 +96,8 @@ function M.open()
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "compass"
 
-  local width = math.min(longest, vim.o.columns - 4)
+  -- + #MARGIN on the right too, so the keyboard sits centered in the border
+  local width = math.min(longest + #MARGIN, vim.o.columns - 4)
   local height = #lines
 
   local win = vim.api.nvim_open_win(buf, true, {
