@@ -71,6 +71,7 @@ local MARGIN = " " -- space between the popup border and the keyboard
 local GAP = "    " -- space between the keyboard and the legend beside it
 
 local popup_win = nil
+local saved_guicursor = nil -- the user's 'guicursor' while the popup hides it
 local ns = vim.api.nvim_create_namespace("compass")
 
 local function notify(msg, level)
@@ -92,12 +93,34 @@ local function set_highlights()
   for _, group in ipairs(GROUPS) do
     vim.api.nvim_set_hl(0, group.hl, { link = group.link, default = true })
   end
+  -- A cursor drawn with blend=100 is fully transparent: Nvim hides it
+  -- (see :h tui-cursor-shape). `reverse` is there because a group with only
+  -- blend is easy to lose: nvim_get_hl() doesn't even report it.
+  vim.api.nvim_set_hl(0, "CompassCursor", { reverse = true, blend = 100 })
 end
 set_highlights()
 vim.api.nvim_create_autocmd("ColorScheme", {
   group = vim.api.nvim_create_augroup("compass_highlights", { clear = true }),
   callback = set_highlights,
 })
+
+-- The card isn't for moving around in, so the cursor would only sit on the
+-- first keycap. Hide it in the modes you can be in on the card; command-line
+-- mode keeps it, so typing a : command still shows where you are.
+local function hide_cursor()
+  if saved_guicursor == nil then
+    saved_guicursor = vim.o.guicursor
+    local hidden = "n-v-ve-o:CompassCursor"
+    vim.o.guicursor = saved_guicursor == "" and hidden or saved_guicursor .. "," .. hidden
+  end
+end
+
+local function show_cursor()
+  if saved_guicursor ~= nil then
+    vim.o.guicursor = saved_guicursor
+    saved_guicursor = nil
+  end
+end
 
 -- A block is a list of lines; a line is a list of { text, hl_group } pieces.
 -- hl_group may be nil, or a list of groups to stack (a color plus bold), each
@@ -246,6 +269,7 @@ function M.is_open()
 end
 
 function M.close()
+  show_cursor()
   local win = popup_win
   popup_win = nil
   if win and vim.api.nvim_win_is_valid(win) then
@@ -290,13 +314,16 @@ function M.open()
   popup_win = win
   -- Same background as the editor (like dye and eina), not the theme's float color
   vim.wo[win].winhighlight = "NormalFloat:Normal"
+  hide_cursor()
 
   -- Leaving the popup any other way (<C-w>w, a mouse click, ...) closes it.
-  -- Scheduled because a window can't be closed from inside this event.
+  -- The cursor comes back right away, for the window being entered; closing
+  -- is scheduled because a window can't be closed from inside this event.
   vim.api.nvim_create_autocmd("WinLeave", {
     buffer = buf,
     once = true,
     callback = function()
+      show_cursor()
       vim.schedule(M.close)
     end,
   })
