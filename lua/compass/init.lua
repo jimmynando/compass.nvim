@@ -14,9 +14,54 @@ local ROWS = {
   { indent = 5, keys = { "z", "x", "c", "v", "b", "n", "m" } },
 }
 
+-- What the motions do. Each group has its own highlight group, linked to a
+-- standard one so the card follows whatever colorscheme is active.
+local GROUPS = {
+  { name = "step", hl = "CompassStep", link = "String" },
+  { name = "word", hl = "CompassWord", link = "Function" },
+  { name = "line", hl = "CompassLine", link = "Type" },
+  { name = "screen", hl = "CompassScreen", link = "Constant" },
+  { name = "file", hl = "CompassFile", link = "Keyword" },
+}
+
+-- Which keycap lights up in which group. A key with both a lowercase and a
+-- Shift motion (h = step, H = screen) takes the lowercase group.
+local KEY_GROUP = {
+  h = "step", j = "step", k = "step", l = "step",
+  w = "word", b = "word", e = "word",
+  ["0"] = "line", ["4"] = "line", ["6"] = "line", f = "line", t = "line", -- 0 $ ^ f t
+  m = "screen", ["["] = "screen", ["]"] = "screen", d = "screen", u = "screen", -- M { } ^d ^u
+  g = "file", ["5"] = "file", -- gg G %
+}
+
+local DIM = "NonText" -- keys that aren't navigation keys
+
 local MARGIN = " " -- space between the popup border and the keyboard
 
 local popup_win = nil
+local ns = vim.api.nvim_create_namespace("compass")
+
+local function hl_for(key)
+  for _, group in ipairs(GROUPS) do
+    if group.name == KEY_GROUP[key] then
+      return group.hl
+    end
+  end
+  return DIM
+end
+
+-- `default = true` keeps any color the user set for these groups themselves.
+-- A new colorscheme clears all highlights, so they're set again on ColorScheme.
+local function set_highlights()
+  for _, group in ipairs(GROUPS) do
+    vim.api.nvim_set_hl(0, group.hl, { link = group.link, default = true })
+  end
+end
+set_highlights()
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("compass_highlights", { clear = true }),
+  callback = set_highlights,
+})
 
 -- A block is a list of lines; a line is a list of { text, hl_group } pieces
 -- (hl_group may be nil). Turns a block into plain strings for the buffer, plus
@@ -49,9 +94,10 @@ local function draw_keyboard()
     local pad = MARGIN .. string.rep(" ", row.indent)
     local top, mid, bottom = { { pad } }, { { pad } }, { { pad } }
     for _, key in ipairs(row.keys) do
-      table.insert(top, { "╭───╮" })
-      table.insert(mid, { "│ " .. key .. " │" })
-      table.insert(bottom, { "╰───╯" })
+      local hl = hl_for(key) -- border and letter share the key's color
+      table.insert(top, { "╭───╮", hl })
+      table.insert(mid, { "│ " .. key .. " │", hl })
+      table.insert(bottom, { "╰───╯", hl })
     end
     vim.list_extend(block, { top, mid, bottom })
   end
@@ -84,7 +130,7 @@ function M.open()
     return
   end
 
-  local lines = render(draw_keyboard())
+  local lines, marks = render(draw_keyboard())
   local longest = 0
   for _, line in ipairs(lines) do
     longest = math.max(longest, vim.fn.strdisplaywidth(line))
@@ -92,6 +138,9 @@ function M.open()
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  for _, mark in ipairs(marks) do
+    vim.api.nvim_buf_set_extmark(buf, ns, mark.row, mark.col, { end_col = mark.end_col, hl_group = mark.hl })
+  end
   vim.bo[buf].modifiable = false
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "compass"
