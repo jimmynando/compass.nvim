@@ -57,6 +57,74 @@ local PAGES = {
       },
     },
   },
+  {
+    name = "edit",
+    groups = {
+      { name = "select", keys = "v", legend = { { "v V ^v", "chars · lines · block" } } },
+      {
+        name = "op",
+        keys = "dcy",
+        legend = { { "d c y", "cut · change · copy" }, { "dd cc yy", "whole line" } },
+      },
+      { name = "put", keys = "p", legend = { { "p P", "paste after · before" } } },
+      {
+        name = "object",
+        keys = "ia",
+        legend = { { "iw aw", "inside · around word" }, { 'i( i" ip', '( ) · " " · paragraph' } },
+      },
+      { name = "undo", keys = "ur.", legend = { { "u ^r .", "undo · redo · repeat" } } }, -- ^r on r
+    },
+  },
+  {
+    name = "insert",
+    groups = {
+      {
+        name = "insert",
+        keys = "ia",
+        legend = { { "i a", "before · after cursor" }, { "I A", "line start · end" } },
+      },
+      { name = "open", keys = "o", legend = { { "o O", "new line below · above" } } },
+      {
+        name = "change",
+        keys = "scd", -- s S C D
+        legend = { { "s S", "char · whole line" }, { "C D", "change · cut to end" } },
+      },
+      {
+        name = "quick",
+        keys = "rxj`", -- r x X J ~
+        legend = {
+          { "r", "replace one char" },
+          { "x X", "cut char · before" },
+          { "~ J", "toggle case · join" },
+        },
+      },
+    },
+  },
+  {
+    name = "search",
+    groups = {
+      {
+        name = "search",
+        keys = "/n83", -- / ? n N * #
+        legend = {
+          { "/ ?", "forward · backward" },
+          { "n N", "next · previous match" },
+          { "* #", "word under cursor" },
+        },
+      },
+      {
+        name = "marks",
+        keys = "m'`",
+        legend = { { "m", "set mark (ma)" }, { "' `", "to line · exact spot" } },
+      },
+      { name = "jumps", keys = "oi", legend = { { "^o ^i", "back · forward" } } },
+      {
+        name = "scroll",
+        keys = "zey", -- zz zt zb ^e ^y
+        legend = { { "zz zt zb", "center · top · bottom" }, { "^e ^y", "one line down · up" } },
+      },
+    },
+  },
 }
 
 local DIM = "NonText" -- keys a page doesn't light up
