@@ -161,3 +161,7 @@ vim.api.nvim_create_autocmd("ColorScheme", { callback = compass_colors })
 ```
 
 compass.nvim sets its links with `default = true`, so your colors always win.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
